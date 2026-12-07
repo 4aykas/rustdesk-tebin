@@ -1149,7 +1149,8 @@ pub fn main_get_app_name() -> String {
 }
 
 pub fn main_get_app_name_sync() -> SyncReturn<String> {
-    SyncReturn(get_app_name())
+    // Display text only. `main_get_app_name` builds the install path and keeps the real name.
+    SyncReturn(crate::tebin::display_name())
 }
 
 pub fn main_uri_prefix_sync() -> SyncReturn<String> {

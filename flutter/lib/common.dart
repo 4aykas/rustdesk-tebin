@@ -4213,7 +4213,8 @@ List<String> getPrinterNames() {
   }
   try {
     final List<dynamic> printerNamesList = jsonDecode(printerNamesJson);
-    final appPrinterName = '$appName Printer';
+    // The driver installs it under the real app name, not the display name.
+    const appPrinterName = 'RustDesk Printer';
     return printerNamesList
         .map((e) => e.toString())
         .where((name) => name != appPrinterName)
