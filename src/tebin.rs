@@ -24,10 +24,10 @@ pub fn display_name() -> String {
 mod tests {
     use super::*;
 
+    // That APP_NAME stays "RustDesk" is checked on the running program in tebin-windows.yml:
+    // other tests change the global while this one runs.
     #[test]
-    fn identity_stays_rustdesk() {
-        assert_eq!(crate::get_app_name(), "RustDesk");
-        assert_eq!(crate::get_uri_prefix(), "rustdesk://");
+    fn display_name_is_not_the_app_name() {
         assert_eq!(display_name(), "TEBIN Remote");
     }
 

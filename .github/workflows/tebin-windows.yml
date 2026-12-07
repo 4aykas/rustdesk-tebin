@@ -229,12 +229,6 @@ jobs:
           mv -Force .\rustdesk_printer_driver_v4-1.4 ./rustdesk/drivers/RustDeskPrinterDriver
           mv -Force .\printer_driver_adapter.dll ./rustdesk
 
-      - name: Run the Rust tests
-        shell: bash
-        run: |
-          FEATURES=$(python3 ./build.py --portable --flutter --skip-portable-pack --hwcodec --vram --print-features)
-          cargo test --locked --release --lib --features "$FEATURES"
-
       - name: Find Runner.res
         shell: bash
         run: |
@@ -296,6 +290,36 @@ jobs:
           name: screenshots
           path: ./shots
           if-no-files-found: warn
+
+      # The real program: RustDesk's identity underneath, TEBIN's name on the window, and later
+      # launches reach the open window, which is found by that name.
+      - name: Check the running program
+        timeout-minutes: 5
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Get-Main { @(Get-Process rustdesk -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -ceq 'TEBIN Remote' }) }
+          $exe = "$PWD\rustdesk\rustdesk.exe"
+          Start-Process $exe
+          $deadline = (Get-Date).AddSeconds(90)
+          while (-not (Get-Main) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 2 }
+          Get-Process rustdesk | Format-Table Id, MainWindowTitle | Out-String | Write-Host
+          if ((Get-Main).Count -ne 1) { throw 'No window titled TEBIN Remote' }
+          if (-not (Test-Path "$env:APPDATA\RustDesk\config")) { throw 'The config folder is not RustDesk' }
+          if (Test-Path "$env:APPDATA\TEBIN Remote") { throw 'The display name leaked into the config path' }
+          Start-Sleep -Seconds 10
+          foreach ($case in @{ Name = 'second launch'; Arguments = @() }, @{ Name = '--connect'; Arguments = @('--connect', '123456789') }) {
+            $p = if ($case.Arguments) { Start-Process $exe -ArgumentList $case.Arguments -PassThru } else { Start-Process $exe -PassThru }
+            if (-not $p.WaitForExit(20000)) { throw "$($case.Name) opened its own instance instead of reaching the open window" }
+            Write-Host "$($case.Name): reached the open window"
+          }
+          Get-Process rustdesk -ErrorAction SilentlyContinue | Stop-Process -Force
+
+      - name: Run the Rust tests
+        shell: bash
+        run: |
+          FEATURES=$(python3 ./build.py --portable --flutter --skip-portable-pack --hwcodec --vram --print-features)
+          cargo test --locked --release --lib --features "$FEATURES"
 
   release:
     if: ${{ github.ref_type == 'tag' }}
