@@ -27,7 +27,30 @@ env:
   IS_RELEASE: ${{ github.ref_type == 'tag' }}
 
 jobs:
+  version:
+    runs-on: ubuntu-22.04
+    outputs:
+      product: ${{ steps.v.outputs.product }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+      # 1.5.4-tebin.2 -> ProductVersion 1.5.4+2; a manual run is build 0.
+      - id: v
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          upstream=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          build=0
+          if [ -n "$TAG" ]; then
+            [[ "$TAG" =~ ^([0-9]+\.[0-9]+\.[0-9]+)-tebin\.([1-9][0-9]*)$ ]] || { echo "::error::Bad tag $TAG"; exit 1; }
+            [ "${BASH_REMATCH[1]}" = "$upstream" ] || { echo "::error::Tag $TAG does not match Cargo.toml $upstream"; exit 1; }
+            build=${BASH_REMATCH[2]}
+          fi
+          echo "product=$upstream+$build" | tee -a "$GITHUB_OUTPUT"
+
   bridge:
+    needs: version
     uses: ./.github/workflows/bridge.yml
     with:
       use-cache: false
@@ -78,8 +101,10 @@ jobs:
 
   windows:
     if: ${{ !inputs.dart-only }}
-    needs: [bridge, topmost]
+    needs: [version, bridge, topmost]
     runs-on: windows-2022
+    env:
+      PRODUCT_VERSION: ${{ needs.version.outputs.product }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
@@ -165,11 +190,25 @@ jobs:
         with:
           name: ${{ env.TARGET }}
 
+      - name: Set the product version
+        shell: bash
+        run: |
+          sed -i "s/^version: .*/version: $PRODUCT_VERSION/" flutter/pubspec.yaml
+          grep -x "version: $PRODUCT_VERSION" flutter/pubspec.yaml
+
       - name: Build rustdesk
         run: |
           python3 .\build.py --portable --flutter --skip-portable-pack --hwcodec --vram
           if ($LASTEXITCODE -ne 0) { exit 1 }
           mv ./flutter/build/windows/x64/runner/Release ./rustdesk
+
+      # The deploy script tells the editions and builds apart by these two values.
+      - name: Check the exe metadata
+        run: |
+          $info = (Get-Item .\rustdesk\rustdesk.exe).VersionInfo
+          $info | Format-List FileDescription, ProductName, ProductVersion, CompanyName, LegalCopyright
+          if ($info.FileDescription -cne 'TEBIN Remote (RustDesk)') { throw "FileDescription: $($info.FileDescription)" }
+          if ($info.ProductVersion -cne $env:PRODUCT_VERSION) { throw "ProductVersion: $($info.ProductVersion)" }
 
       - name: Add the virtual display and printer drivers
         run: |
@@ -257,3 +296,31 @@ jobs:
           name: screenshots
           path: ./shots
           if-no-files-found: warn
+
+  release:
+    if: ${{ github.ref_type == 'tag' }}
+    needs: [dart-tests, windows]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: rustdesk-tebin-exe
+          path: ./out
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: ./out
+        run: |
+          sha256sum *.exe | tee SHA256SUMS.txt
+          {
+            echo "Windows x64 build of RustDesk ${GITHUB_REF_NAME%%-*} in TEBIN style. Not signed."
+            echo
+            echo "Source: https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"
+            echo
+            echo '```'
+            cat SHA256SUMS.txt
+            echo '```'
+          } > ../notes.md
+          gh release create "$GITHUB_REF_NAME" *.exe SHA256SUMS.txt -R "$GITHUB_REPOSITORY" --verify-tag --latest --title "$GITHUB_REF_NAME" --notes-file ../notes.md
