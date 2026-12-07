@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/tebin.dart';
 import 'package:flutter_hbb/common/hbbs/hbbs.dart';
 import 'package:flutter_hbb/common/widgets/peers_view.dart';
 import 'package:flutter_hbb/consts.dart';
@@ -484,7 +485,7 @@ class AbModel {
         }
         if (hasSynced) {
           BotToast.showText(
-              contentColor: Colors.lightBlue,
+              contentColor: Tebin.action,
               text: translate('synced_peer_readded_tip'));
           _syncAllFromRecent = true;
         }

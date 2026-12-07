@@ -639,8 +639,8 @@ class FfiModel with ChangeNotifier {
                                         printerNames[index]
                                     ? (defaultOrSelectedGroupValue.value ==
                                             kValuePrinterIncomingJobSelected
-                                        ? MyTheme.button
-                                        : MyTheme.button.withOpacity(0.5))
+                                        ? MyTheme.accent.withOpacity(0.25)
+                                        : MyTheme.accent.withOpacity(0.12))
                                     : Theme.of(context).cardColor,
                                 borderRadius: BorderRadius.all(
                                   Radius.circular(5.0),
