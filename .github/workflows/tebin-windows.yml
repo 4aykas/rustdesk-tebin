@@ -308,7 +308,8 @@ jobs:
           if (-not (Test-Path "$env:APPDATA\RustDesk\config")) { throw 'The config folder is not RustDesk' }
           if (Test-Path "$env:APPDATA\TEBIN Remote") { throw 'The display name leaked into the config path' }
           Start-Sleep -Seconds 10
-          foreach ($case in @{ Name = 'second launch'; Arguments = @() }, @{ Name = '--connect'; Arguments = @('--connect', '123456789') }) {
+          # Loopback only: an ID would ring somebody's PC through the public RustDesk network.
+          foreach ($case in @{ Name = 'second launch'; Arguments = @() }, @{ Name = '--connect'; Arguments = @('--connect', '127.0.0.1') }) {
             $p = if ($case.Arguments) { Start-Process $exe -ArgumentList $case.Arguments -PassThru } else { Start-Process $exe -PassThru }
             if (-not $p.WaitForExit(20000)) { throw "$($case.Name) opened its own instance instead of reaching the open window" }
             Write-Host "$($case.Name): reached the open window"
@@ -322,7 +323,7 @@ jobs:
           cargo test --locked --release --lib --features "$FEATURES"
 
   release:
-    if: ${{ github.ref_type == 'tag' }}
+    if: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
     needs: [dart-tests, windows]
     runs-on: ubuntu-22.04
     permissions:
